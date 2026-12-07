@@ -11,7 +11,7 @@ export class HanziStrokePlayer {
     this.char = '';
   }
 
-  mount(containerEl, char, { size = 180 } = {}) {
+  mount(containerEl, char, { size = 180, onCharDataLoaded = null } = {}) {
     this.destroy();
     if (!containerEl || !char) return;
 
@@ -42,14 +42,19 @@ export class HanziStrokePlayer {
         strokeAnimationSpeed: 1.05,
         delayBetweenStrokes: 260,
         delayBetweenLoops: 1200,
+        onLoadCharDataSuccess: (charData) => {
+          onCharDataLoaded?.(charData);
+        },
         onLoadCharDataError: () => {
           this.writer = null;
+          onCharDataLoaded?.(null);
           this._renderFallback(containerEl, char, '筆順資料離線或未收錄，可點擊下方查詢國語小字典。');
         }
       });
       this.writer.loopCharacterAnimation();
     } catch {
       this.writer = null;
+      onCharDataLoaded?.(null);
       this._renderFallback(containerEl, char, '筆順動畫目前無法載入，請參照標準字形。');
     }
   }

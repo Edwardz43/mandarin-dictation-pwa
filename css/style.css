@@ -597,7 +597,7 @@ body.mode-parent {
 
 .guide-char-text {
   font-family: var(--font-kai);
-  font-size: 98px;
+  font-size: 104px;
   line-height: 1;
   color: #1E293B;
 }
@@ -868,10 +868,15 @@ body.mode-parent {
   color: var(--accent-red);
 }
 
-.hanzi-fallback-note {
-  margin: 0;
-  font-size: 0.72rem;
-  color: var(--text-muted);
+.stroke-count-badge {
+  width: 100%;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--accent-teal-soft);
+  color: var(--accent-teal-dark);
 }
 
 .error-badges {
@@ -941,24 +946,26 @@ body.mode-parent {
 }
 
 .stage3-char-surface {
-  width: 118px;
-  height: 118px;
+  width: 126px;
+  height: 126px;
 }
 
 .stage3-zhuyin-surface {
-  width: 62px;
-  height: 118px;
+  width: 66px;
+  height: 126px;
 }
 
 .stage3-zhuyin-surface .guide-zhuyin-wrap {
-  font-size: 24px;
+  font-size: 26px;
 }
 
 .tier-box-meta {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
+  flex-wrap: wrap;
 }
 
 .status-chip {
@@ -967,11 +974,17 @@ body.mode-parent {
   border-radius: 999px;
   background: var(--bg-subtle);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .status-chip.is-valid {
   background: var(--accent-teal-soft);
   color: var(--accent-teal-dark);
+}
+
+.status-chip.is-warn {
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
 }
 
 .btn-mini-clear {

@@ -2,7 +2,12 @@ import { SAMPLE_VOCABULARIES, selectRoundWords } from './sample-vocab.js';
 import { getRevisedDictUrl, getMiniDictUrl } from './dictionary.js';
 import { SpeechEngine } from './speech.js';
 import { HandwritingCanvas } from './canvas-engine.js';
-import { validateCorrectionCanvases } from './stroke-validator.js';
+import {
+  validateCorrectionCanvases,
+  computeHanziExpectedMetrics,
+  buildCharRequirements,
+  buildZhuyinRequirements
+} from './stroke-validator.js';
 import { renderZhuyinHTML, escapeHtml } from './zhuyin-render.js';
 import { HanziStrokePlayer } from './hanzi-stroke.js';
 import {
@@ -1066,6 +1071,7 @@ class DictationApp {
       <div class="correction-layout">
         <div class="stroke-demo-panel">
           <div id="stroke-demo-container" class="stroke-demo-stage" aria-label="筆順動畫示範"></div>
+          <div id="stroke-count-badge" class="stroke-count-badge">標準筆畫：計算中…</div>
           <button id="btn-replay-stroke" type="button" class="btn-secondary" style="width:100%;">
             ▶️ 重播筆順
           </button>
@@ -1087,8 +1093,46 @@ class DictationApp {
       </div>
     `;
 
+    let currentCharData = null;
+
+    const getBoxRequirements = (tierIdx, kind) => {
+      if (kind === 'zhuyin') {
+        return buildZhuyinRequirements({
+          zhuyin: target.zhuyin,
+          tone: target.tone
+        });
+      }
+      const hanziMetrics = currentCharData
+        ? computeHanziExpectedMetrics(currentCharData)
+        : null;
+      return buildCharRequirements({
+        char: target.char,
+        expectedStrokes: hanziMetrics?.expectedStrokes || 0,
+        expectedNormalizedLength: hanziMetrics?.expectedNormalizedLength || 0,
+        tier: tierIdx + 1
+      });
+    };
+
+    const updateStrokeCountBadge = () => {
+      const badge = document.getElementById('stroke-count-badge');
+      if (!badge) return;
+      const req = getBoxRequirements(0, 'char');
+      if (currentCharData?.strokes?.length) {
+        badge.textContent = `標準筆順：共 ${currentCharData.strokes.length} 畫（每格需 ${req.minStrokes} 筆以上）`;
+      } else {
+        badge.textContent = `每格至少須完整書寫 ${req.minStrokes} 筆以上`;
+      }
+    };
+
     const strokeContainer = document.getElementById('stroke-demo-container');
-    this.strokePlayer.mount(strokeContainer, target.char, { size: 176 });
+    this.strokePlayer.mount(strokeContainer, target.char, {
+      size: 176,
+      onCharDataLoaded: (charData) => {
+        currentCharData = charData;
+        updateStrokeCountBadge();
+        updateCorrectionValidation();
+      }
+    });
 
     document.getElementById('btn-replay-stroke')?.addEventListener('click', () => {
       this.strokePlayer.replay();
@@ -1097,22 +1141,30 @@ class DictationApp {
     const storageKey = `${this.state.currentIndex}_${target.charIndex}`;
     const savedTierStrokes = this.state.correctionStrokes[storageKey] || [];
 
+    const buildEntriesForValidation = () =>
+      this.correctionCanvasEntries.map((entry) => ({
+        kind: entry.kind,
+        metrics: entry.instance.getMetrics(),
+        requirements: getBoxRequirements(entry.tier, entry.kind)
+      }));
+
     const updateCorrectionValidation = () => {
-      const validation = validateCorrectionCanvases(
-        this.correctionCanvasEntries.map((entry) => ({
-          kind: entry.kind,
-          metrics: entry.instance.getMetrics()
-        }))
-      );
+      const validation = validateCorrectionCanvases(buildEntriesForValidation());
 
       this.correctionCanvasEntries.forEach((entry, i) => {
-        const passed = validation.results[i];
+        const evalItem = validation.evaluations[i] || { valid: false, reason: '待書寫' };
+        const hasStrokes = entry.instance.strokes.length > 0;
         const chip = this.writingPane.querySelector(
           `[data-status-for="${entry.tier}-${entry.kind}"]`
         );
         if (chip) {
-          chip.textContent = passed ? '✓ 已達標' : '○ 待書寫';
-          chip.classList.toggle('is-valid', passed);
+          chip.textContent = evalItem.valid
+            ? '✓ 已達標'
+            : hasStrokes
+            ? `✕ ${evalItem.reason}`
+            : `○ ${evalItem.reason}`;
+          chip.classList.toggle('is-valid', evalItem.valid);
+          chip.classList.toggle('is-warn', !evalItem.valid && hasStrokes);
         }
       });
 
@@ -1121,7 +1173,7 @@ class DictationApp {
       if (statusEl) {
         statusEl.textContent = validation.allValid
           ? '🎉 全部 6 格皆已確實書寫完成！'
-          : `已完成 ${validation.validCount} / ${validation.totalCount} 格有效書寫（尚有空格或筆畫不足）`;
+          : `已完成 ${validation.validCount} / ${validation.totalCount} 格確實訂正（須符合筆畫數與字形完整度）`;
         statusEl.classList.toggle('is-ready', validation.allValid);
       }
       if (completeBtn) {
@@ -1137,13 +1189,17 @@ class DictationApp {
         const engine = new HandwritingCanvas(canvasEl, {
           kind,
           penOnly: this.state.penOnly,
-          lineWidth: kind === 'zhuyin' ? 3.0 : 3.8,
+          lineWidth: kind === 'zhuyin' ? 2.6 : 3.2,
           onChange: () => {
             this._captureCurrentCanvasStrokes();
             updateCorrectionValidation();
             this._persist();
           }
         });
+
+        if (kind === 'char' && (tierIdx === 0 || tierIdx === 1)) {
+          engine.setGuideTemplate({ char: target.char });
+        }
 
         const matchedSaved = savedTierStrokes.find(
           (item) => item.tier === tierIdx && item.kind === kind
@@ -1169,15 +1225,11 @@ class DictationApp {
       });
     });
 
+    updateStrokeCountBadge();
     updateCorrectionValidation();
 
     document.getElementById('complete-correction-btn')?.addEventListener('click', () => {
-      const check = validateCorrectionCanvases(
-        this.correctionCanvasEntries.map((entry) => ({
-          kind: entry.kind,
-          metrics: entry.instance.getMetrics()
-        }))
-      );
+      const check = validateCorrectionCanvases(buildEntriesForValidation());
       if (!check.allValid) return;
 
       if (hasMoreWrongChars) {

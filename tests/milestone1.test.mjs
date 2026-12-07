@@ -13,6 +13,10 @@ import { renderZhuyinHTML } from '../js/zhuyin-render.js';
 import {
   computeStrokeMetrics,
   isCanvasValid,
+  evaluateCanvasValidation,
+  buildCharRequirements,
+  buildZhuyinRequirements,
+  computeHanziExpectedMetrics,
   validateCorrectionCanvases
 } from '../js/stroke-validator.js';
 import {
@@ -178,6 +182,130 @@ test('stroke validator blocks empty/dot/tiny-wiggle canvases and accepts real st
   const res6 = validateCorrectionCanvases(sixOfSix);
   assert.equal(res6.allValid, true);
   assert.equal(res6.validCount, 6);
+});
+
+test('strict character-aware and Zhuyin-aware Stage 3 validation blocks 2-stroke cheating', () => {
+  // 12-stroke character 「晴」 -> requires >= 9 strokes
+  const reqQingTier1 = buildCharRequirements({
+    char: '晴',
+    expectedStrokes: 12,
+    expectedNormalizedLength: 4.8,
+    tier: 1
+  });
+  const reqQingTier3 = buildCharRequirements({
+    char: '晴',
+    expectedStrokes: 12,
+    expectedNormalizedLength: 4.8,
+    tier: 3
+  });
+  assert.equal(reqQingTier1.minStrokes, 9);
+
+  // 1. Only 2 strokes on 「晴」 MUST FAIL with 筆畫不足
+  const twoStrokes = computeStrokeMetrics(
+    [
+      [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }],
+      [{ x: 0.5, y: 0.2 }, { x: 0.5, y: 0.8 }]
+    ],
+    126,
+    126,
+    0.06,
+    { recall: 0.7, precision: 0.7 }
+  );
+  const evalTwo = evaluateCanvasValidation(twoStrokes, 'char', reqQingTier1);
+  assert.equal(evalTwo.valid, false);
+  assert.match(evalTwo.reason, /筆畫不足/);
+
+  // 2. 10 tiny ticks crammed in one corner MUST FAIL (bbox/grid/length)
+  const tinyCornerTicks = Array.from({ length: 10 }, (_, i) => [
+    { x: 0.1 + i * 0.005, y: 0.1 },
+    { x: 0.1 + i * 0.005, y: 0.15 }
+  ]);
+  const tinyCornerMetrics = computeStrokeMetrics(tinyCornerTicks, 126, 126, 0.05);
+  const evalTiny = evaluateCanvasValidation(tinyCornerMetrics, 'char', reqQingTier3);
+  assert.equal(evalTiny.valid, false);
+
+  // 3. 10 well-spread strokes matching template PASS Tier 1 and Tier 3
+  const fullStrokes = [
+    [{ x: 0.18, y: 0.22 }, { x: 0.18, y: 0.72 }],
+    [{ x: 0.18, y: 0.22 }, { x: 0.36, y: 0.22 }, { x: 0.36, y: 0.72 }],
+    [{ x: 0.18, y: 0.46 }, { x: 0.36, y: 0.46 }],
+    [{ x: 0.18, y: 0.72 }, { x: 0.36, y: 0.72 }],
+    [{ x: 0.46, y: 0.20 }, { x: 0.82, y: 0.20 }],
+    [{ x: 0.64, y: 0.14 }, { x: 0.64, y: 0.48 }],
+    [{ x: 0.48, y: 0.34 }, { x: 0.80, y: 0.34 }],
+    [{ x: 0.44, y: 0.48 }, { x: 0.84, y: 0.48 }],
+    [{ x: 0.50, y: 0.58 }, { x: 0.50, y: 0.88 }],
+    [{ x: 0.50, y: 0.58 }, { x: 0.78, y: 0.58 }, { x: 0.78, y: 0.88 }]
+  ];
+  const fullPassMetrics = computeStrokeMetrics(fullStrokes, 126, 126, 0.08, {
+    recall: 0.62,
+    precision: 0.58
+  });
+  assert.equal(evaluateCanvasValidation(fullPassMetrics, 'char', reqQingTier1).valid, true);
+  assert.equal(evaluateCanvasValidation(fullPassMetrics, 'char', reqQingTier3).valid, true);
+
+  // 4. Off-template random scribbles FAIL Tier 1 & Tier 2 (請對準字形描寫)
+  const offTemplateMetrics = computeStrokeMetrics(fullStrokes, 126, 126, 0.08, {
+    recall: 0.15,
+    precision: 0.15
+  });
+  const evalOffT1 = evaluateCanvasValidation(offTemplateMetrics, 'char', reqQingTier1);
+  assert.equal(evalOffT1.valid, false);
+  assert.equal(evalOffT1.reason, '請對準字形描寫');
+
+  // 5. Zhuyin 「ㄑㄧㄥˊ」 requires 4 strokes & right-side tone zone
+  const reqZyQing = buildZhuyinRequirements({ zhuyin: ['ㄑ', 'ㄧ', 'ㄥ'], tone: 'ˊ' });
+  assert.equal(reqZyQing.minStrokes, 4);
+  assert.equal(reqZyQing.requireSideTone, true);
+
+  const zyOnly1 = computeStrokeMetrics([[{ x: 0.3, y: 0.2 }, { x: 0.3, y: 0.8 }]], 66, 126, 0.02);
+  assert.equal(evaluateCanvasValidation(zyOnly1, 'zhuyin', reqZyQing).valid, false);
+
+  const zyNoToneZone = computeStrokeMetrics(
+    [
+      [{ x: 0.36, y: 0.22 }, { x: 0.24, y: 0.34 }, { x: 0.38, y: 0.42 }],
+      [{ x: 0.22, y: 0.50 }, { x: 0.48, y: 0.50 }],
+      [{ x: 0.36, y: 0.58 }, { x: 0.24, y: 0.72 }, { x: 0.48, y: 0.72 }],
+      [{ x: 0.30, y: 0.80 }, { x: 0.42, y: 0.84 }]
+    ],
+    66,
+    126,
+    0.04
+  );
+  const evalNoTone = evaluateCanvasValidation(zyNoToneZone, 'zhuyin', reqZyQing);
+  assert.equal(evalNoTone.valid, false);
+  assert.equal(evalNoTone.reason, '記得寫右側聲調');
+
+  const zyValidQing = computeStrokeMetrics(
+    [
+      [{ x: 0.36, y: 0.22 }, { x: 0.24, y: 0.34 }, { x: 0.38, y: 0.42 }],
+      [{ x: 0.22, y: 0.50 }, { x: 0.48, y: 0.50 }],
+      [{ x: 0.36, y: 0.58 }, { x: 0.24, y: 0.72 }, { x: 0.48, y: 0.72 }],
+      [{ x: 0.72, y: 0.56 }, { x: 0.84, y: 0.46 }]
+    ],
+    66,
+    126,
+    0.04
+  );
+  assert.equal(evaluateCanvasValidation(zyValidQing, 'zhuyin', reqZyQing).valid, true);
+
+  // Light tone 「˙ㄅㄚ」 requires top tone zone
+  const reqZyBaLight = buildZhuyinRequirements({ zhuyin: ['ㄅ', 'ㄚ'], tone: '˙' });
+  assert.equal(reqZyBaLight.requireTopTone, true);
+
+  // 6. Simple 1-stroke character 「一」 still passes with 1 proper horizontal stroke
+  const reqYi = buildCharRequirements({ char: '一' });
+  assert.equal(reqYi.minStrokes, 1);
+  const yiStroke = computeStrokeMetrics([[{ x: 0.18, y: 0.5 }, { x: 0.82, y: 0.5 }]], 126, 126, 0.03);
+  assert.equal(evaluateCanvasValidation(yiStroke, 'char', reqYi).valid, true);
+
+  // Hanzi Writer charData median length calculation
+  const hw = computeHanziExpectedMetrics({
+    strokes: ['s1', 's2'],
+    medians: [[[0, 512], [1024, 512]], [[512, 0], [512, 1024]]]
+  });
+  assert.equal(hw.expectedStrokes, 2);
+  assert.equal(hw.expectedNormalizedLength, 2);
 });
 
 test('session-store preserves state across reload and builds SPEC §3.3 practice_logs', () => {
