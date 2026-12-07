@@ -148,7 +148,7 @@ export const SAMPLE_VOCABULARIES = [
       { char: '溫', zhuyin: ['ㄨ', 'ㄣ'], tone: '' },
       { char: '暖', zhuyin: ['ㄋ', 'ㄨ', 'ㄢ'], tone: 'ˇ' }
     ],
-    definition: '暖和舒適，也形容人的心意讓人覺得很貼心。',
+    definition: '柔和舒適、不寒冷，也形容人的心意讓人覺得很貼心。',
     exampleSentence: '冬天的太陽照在身上，感覺十分＿＿。',
     source: '三上第三課',
     createdAt: '2026-12-06T18:30:00+08:00',

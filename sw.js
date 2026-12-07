@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dictation-pwa-v4';
+const CACHE_NAME = 'dictation-pwa-v5';
 
 const APP_SHELL_ASSETS = [
   './',

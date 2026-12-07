@@ -14,7 +14,8 @@ import {
 import {
   normalizeVocabEntry,
   parseBatchLines,
-  parseJsonImport
+  parseJsonImport,
+  containsAnswerLeak
 } from './vocab-parser.js';
 import { validateFamilyId, DEFAULT_PROFILE } from './family-store.js';
 import { isFirebaseConfigured } from './firebase-config.js';
@@ -373,16 +374,18 @@ export class ParentView {
         </div>
 
         <label class="field-label">
-          詞語白話解釋（學生作答時顯示）
-          <input id="single-definition-input" type="text" class="parent-input" value="${escapeHtml(draft.definition)}" placeholder="例如：辦理存款、匯款和借錢等業務的金融機構。">
+          詞語白話解釋（學生作答時顯示，選填）
+          <input id="single-definition-input" type="text" class="parent-input" value="${escapeHtml(draft.definition)}" placeholder="留空則不顯示文字解釋（純語音聽寫）；勿包含題目字">
+          <span id="single-def-leak-warn" class="leak-warn-hint" hidden>⚠️ 內容含題目國字或注音，學生作答時系統會自動遮蔽為「＿＿」防止洩題。</span>
         </label>
 
         <label class="field-label">
-          挖空例句（建議保留 ＿＿ 代表作答位置）
+          挖空例句（建議保留 ＿＿ 代表作答位置，選填）
           <div class="inline-form-row">
             <input id="single-sentence-input" type="text" class="parent-input" value="${escapeHtml(draft.exampleSentence)}" placeholder="例如：爸爸陪我去＿＿把壓歲錢存起來。">
             <button id="btn-insert-blank" type="button" class="btn-secondary">插入＿＿</button>
           </div>
+          <span id="single-ex-leak-warn" class="leak-warn-hint" hidden>⚠️ 例句含題目國字或注音，學生作答時系統會自動遮蔽為「＿＿」防止洩題。</span>
         </label>
 
         <div class="form-actions-bar">
@@ -549,8 +552,21 @@ export class ParentView {
                         ${overrideBadge}
                       </div>
                       <div class="vocab-item-chars">${charZyHtml}</div>
-                      <p class="vocab-item-def">${escapeHtml(v.definition || '')}</p>
-                      <p class="vocab-item-ex">例：${escapeHtml(v.exampleSentence || '')}</p>
+                      ${
+                        v.definition
+                          ? `<p class="vocab-item-def">${escapeHtml(v.definition)}</p>`
+                          : ''
+                      }
+                      ${
+                        v.exampleSentence
+                          ? `<p class="vocab-item-ex">例：${escapeHtml(v.exampleSentence)}</p>`
+                          : ''
+                      }
+                      ${
+                        !v.definition && !v.exampleSentence
+                          ? '<p class="vocab-item-def">（純語音聽寫題，作答時不顯示文字提示）</p>'
+                          : ''
+                      }
                     </div>
                     <div class="vocab-item-actions">
                       <button type="button" class="btn-secondary" data-edit-vocab="${escapeHtml(v.vocabId)}">✏️ 編輯</button>
@@ -710,6 +726,18 @@ export class ParentView {
     const defInput = document.getElementById('single-definition-input');
     const exInput = document.getElementById('single-sentence-input');
 
+    const updateLeakWarnings = () => {
+      const currentWord = (this.singleDraft.word || '').trim();
+      const defWarn = document.getElementById('single-def-leak-warn');
+      const exWarn = document.getElementById('single-ex-leak-warn');
+      if (defWarn) {
+        defWarn.hidden = !containsAnswerLeak(this.singleDraft.definition, currentWord);
+      }
+      if (exWarn) {
+        exWarn.hidden = !containsAnswerLeak(this.singleDraft.exampleSentence, currentWord);
+      }
+    };
+
     sourceInput?.addEventListener('input', () => {
       this.singleDraft.source = sourceInput.value;
     });
@@ -718,9 +746,11 @@ export class ParentView {
     });
     defInput?.addEventListener('input', () => {
       this.singleDraft.definition = defInput.value;
+      updateLeakWarnings();
     });
     exInput?.addEventListener('input', () => {
       this.singleDraft.exampleSentence = exInput.value;
+      updateLeakWarnings();
     });
 
     wordInput?.addEventListener('input', () => {
@@ -734,7 +764,10 @@ export class ParentView {
         ttsInput.value = this.singleDraft.ttsOverride;
       }
       this._renderSingleBreakdownOnly();
+      updateLeakWarnings();
     });
+
+    updateLeakWarnings();
 
     this._bindSingleBreakdownEvents();
 

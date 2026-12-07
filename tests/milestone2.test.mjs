@@ -5,12 +5,15 @@ import {
   parseZhuyinString,
   formatZhuyinString,
   decomposeWord,
-  buildTtsOverride
+  buildTtsOverride,
+  lookupCharReadings
 } from '../js/zhuyin-dict.js';
 import {
   normalizeVocabEntry,
   parseBatchLines,
-  parseJsonImport
+  parseJsonImport,
+  containsAnswerLeak,
+  maskPromptLeak
 } from '../js/vocab-parser.js';
 import {
   validateFamilyId,
@@ -105,6 +108,36 @@ test('vocab-parser handles batch lines, pipe metadata, and JSON import', () => {
 
   const badJson = parseJsonImport('{ invalid json');
   assert.equal(badJson.ok, false);
+});
+
+test('anti-leak sanitization and newly fixed Zhuyin entries (測, 計)', () => {
+  // Default normalizeVocabEntry with omitted prompts must NOT embed target word
+  const blankEntry = normalizeVocabEntry({ word: '測試' });
+  assert.equal(blankEntry.definition, '');
+  assert.equal(blankEntry.exampleSentence, '');
+  assert.equal(blankEntry.chars[0].char, '測');
+  assert.deepEqual(blankEntry.chars[0].zhuyin, ['ㄘ', 'ㄜ']);
+  assert.equal(blankEntry.chars[0].tone, 'ˋ');
+  assert.equal(blankEntry.chars[1].char, '試');
+  assert.deepEqual(blankEntry.chars[1].zhuyin, ['ㄕ']);
+  assert.equal(blankEntry.chars[1].tone, 'ˋ');
+
+  // Fix typo 計:ㄐ計 -> ㄐㄧˋ
+  const jiReadings = lookupCharReadings('計');
+  assert.equal(jiReadings[0]?.reading, 'ㄐㄧˋ');
+
+  // Detect and mask leaked full words, single chars, and Zhuyin
+  assert.equal(containsAnswerLeak('課本生詞「測試」的聽寫練習。', '測試'), true);
+  assert.equal(containsAnswerLeak('這是測驗', '測試'), true);
+  assert.equal(containsAnswerLeak('柔和舒適的陽光', '測試'), false);
+
+  const maskedLegacy = maskPromptLeak('課本生詞「測試」的聽寫練習。', '測試');
+  assert.equal(maskedLegacy.includes('測'), false);
+  assert.equal(maskedLegacy.includes('試'), false);
+  assert.equal(maskedLegacy, '課本生詞「＿＿」的聽寫練習。');
+
+  const maskedSingleAndZy = maskPromptLeak('用測跟試以及ㄘㄜˋ來考', '測試');
+  assert.equal(maskedSingleAndZy, '用＿跟＿以及來考');
 });
 
 test('family-store validates familyId and enforces strict AC-05 data isolation', async () => {

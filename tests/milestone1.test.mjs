@@ -59,6 +59,10 @@ test('sample-vocab conforms to SPEC §3.2 and hides Zhuyin from prompts', () => 
     }
     assert.ok(!zhuyinRegex.test(item.definition), `Definition leaked Zhuyin in ${item.word}`);
     assert.ok(!zhuyinRegex.test(item.exampleSentence), `Sentence leaked Zhuyin in ${item.word}`);
+    for (const ch of item.word) {
+      assert.ok(!item.definition.includes(ch), `Definition leaked char '${ch}' in ${item.word}`);
+      assert.ok(!item.exampleSentence.includes(ch), `Sentence leaked char '${ch}' in ${item.word}`);
+    }
     assert.ok(item.stats && typeof item.stats.masteryLevel === 'number');
   }
 

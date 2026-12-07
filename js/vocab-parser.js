@@ -25,6 +25,47 @@ function generateVocabId() {
   return `v_${y}${m}${d}_${Date.now().toString(36)}_${rand}`;
 }
 
+const ZHUYIN_ANY_REGEX = /[\u3105-\u312F\u02CA\u02C7\u02CB\u02D9]/g;
+
+/**
+ * 檢查提示文字是否洩漏目標生詞（含完整詞語、任一單字或注音符號）
+ * @param {string} text
+ * @param {string} word
+ * @returns {boolean}
+ */
+export function containsAnswerLeak(text, word) {
+  if (typeof text !== 'string' || !text.trim()) return false;
+  if (ZHUYIN_ANY_REGEX.test(text)) {
+    ZHUYIN_ANY_REGEX.lastIndex = 0;
+    return true;
+  }
+  ZHUYIN_ANY_REGEX.lastIndex = 0;
+  const cleanWord = typeof word === 'string' ? word.trim() : '';
+  if (!cleanWord) return false;
+  if (text.includes(cleanWord)) return true;
+  return Array.from(cleanWord).some((ch) => ch.trim() && text.includes(ch));
+}
+
+/**
+ * 在學生端作答階段將任何洩漏題目國字或注音的提示自動遮蔽
+ * @param {string} text
+ * @param {string} word
+ * @returns {string}
+ */
+export function maskPromptLeak(text, word) {
+  if (typeof text !== 'string' || !text.trim()) return '';
+  let out = text.replace(ZHUYIN_ANY_REGEX, '');
+  const cleanWord = typeof word === 'string' ? word.trim() : '';
+  if (cleanWord) {
+    out = out.split(cleanWord).join('＿＿');
+    const uniqueChars = Array.from(new Set(Array.from(cleanWord))).filter((ch) => ch.trim());
+    for (const ch of uniqueChars) {
+      out = out.split(ch).join('＿');
+    }
+  }
+  return out.trim();
+}
+
 /**
  * 將任意來源的詞條物件轉換為嚴格符合 docs/SPEC.md §3.2 的詞彙格式
  * @param {object} raw
@@ -74,14 +115,10 @@ export function normalizeVocabEntry(raw, { defaultSource = '未分類' } = {}) {
       : decomposed.ttsOverride || word;
 
   const definition =
-    typeof raw?.definition === 'string' && raw.definition.trim()
-      ? raw.definition.trim()
-      : `課本生詞「${word}」的聽寫練習。`;
+    typeof raw?.definition === 'string' ? raw.definition.trim() : '';
 
   const exampleSentence =
-    typeof raw?.exampleSentence === 'string' && raw.exampleSentence.trim()
-      ? raw.exampleSentence.trim()
-      : `請聽語音提示，寫出「＿＿」。`;
+    typeof raw?.exampleSentence === 'string' ? raw.exampleSentence.trim() : '';
 
   const source =
     typeof raw?.source === 'string' && raw.source.trim()

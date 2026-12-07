@@ -23,7 +23,7 @@
 * **前端框架**：Vanilla JS (ES6+)、HTML5 Canvas API、CSS Grid/Flexbox。採取零外部建置工具依賴（No-build）、無打包流程之純靜態檔案架構，全站託管於 GitHub Pages。  
 * **筆順與字型引擎**：Hanzi Writer v3.5+ 繁體中文向量筆順庫，搭配 iPadOS 系統原生標楷體（BiauKai / DFKai-SB）作底層渲染。  
 * **語音引擎**：原生 Web Speech API（`window.speechSynthesis`），語系鎖定 `zh-TW`（台灣國語語音包），並支援 `ttsOverride` 替代字功能以精準修正破音字。  
-* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），採雙後端架構——填入 `firebaseConfig` 後即時連線 Firestore 雲端同步；未設定時自動切換為 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v4`）處理靜態資產快取與離線運行能力。  
+* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），採雙後端架構——填入 `firebaseConfig` 後即時連線 Firestore 雲端同步；未設定時自動切換為 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v5`）處理靜態資產快取與離線運行能力。  
 * **家庭專屬暗號隔離（Family ID）**：免除繁瑣帳號密碼註冊程序。各家庭透過自訂暗號（例如：`lin-family-2026`）自動劃分 Firestore 獨立子路徑。程式庫公開於 GitHub Public Repo，個人學習資料則受路徑結構與安全規則隔離保護。
 
 ### **2.2 家長端功能規格（手機直立響應式模式）**
@@ -31,8 +31,8 @@
 * **模式入口與存取防護**：自動偵測手機直立解析度載入家長端視圖；若於 iPad 端切換，需於右上角輸入 4 位數簡易家長鎖 PIN 碼解鎖。  
 * **課本生詞出題工作台（Vocab Editor）**：  
   * 提供單筆新增與「多詞批次匯入」（換行分隔），並支援設定所屬課本單元標籤（例如：`三上第一課`、`三上期中考複習`）。  
-  * 智慧注音自動拆解：內建輕量繁體字音對照表，輸入語詞即時拆解注音符號與聲調陣列；支援下拉式破音字校正，並同步寫入 `ttsOverride`（如詞條「銀行」發音可覆寫為「銀航」）。  
-  * 詞義與例句編修：支援表單輸入及單元結構化 JSON 一鍵貼上匯入。  
+  * 智慧注音自動拆解：內建輕量繁體字音對照表（已擴充常見測驗／日常生字與約 60 個破音字），輸入語詞即時拆解注音符號與聲調陣列；支援下拉式破音字校正，並同步寫入 `ttsOverride`（如詞條「銀行」發音可覆寫為「銀航」）。  
+  * 詞義與例句編修與防洩題提醒：支援表單輸入（留空則為純語音聽寫題，不自動嵌入題目字詞）及單元結構化 JSON 一鍵貼上匯入；若解釋或例句包含題目國字／注音，即時顯示警示提醒。  
   * 即時雲端發布：點擊「儲存並發布」即寫入 Firestore，學生端同步更新。  
 * **學習成效 Dashboard（家長檢核儀表板）**：  
   * 連續練功天數（Streak）與熱力圖：月曆格式視覺化顯示學生每日練習打卡狀態。  
@@ -47,7 +47,7 @@
 #### **左側欄：出題與提示區（34% 寬度）**
 
 * **語音朗讀模組**：大尺寸發音觸發按鈕，符合 iOS Safari 使用者點擊手勢規範。提供「正常（0.85x）」與「慢速（0.55x）」兩段語速調整。  
-* **無注音純詞義提示**：畫面全面隱蔽注音符號，展示詞語解釋與挖空例句（例：形容天氣晴朗無雲。例句：「今天天空十分＿＿，適合出遊。」）。  
+* **無注音與防洩題純詞義提示**：畫面全面隱蔽注音符號與答案字元；階段一（作答中）自動以 `maskPromptLeak()` 將任何出現在解釋或例句中的目標詞／單字／注音遮蔽為 `＿＿`／`＿`（無文字提示時顯示「聽音辨字」語音引導），完整保護「音・形・義」測驗效度。  
 * **進度指示器**：顯示當輪練習序列（如：第 2 / 5 題）與所屬單元來源標籤。
 
 #### **右側欄：三階段手寫作答與訂正區（66% 寬度）**
@@ -188,7 +188,7 @@
 
 * **線上靜態站台（GitHub Pages）**：`https://edwardz43.github.io/mandarin-dictation-pwa/`
 * **程式碼倉庫（GitHub）**：`https://github.com/Edwardz43/mandarin-dictation-pwa`
-* **自動化測試覆蓋**：Node 單元測試 11 / 11 通過（`tests/milestone1.test.mjs`、`tests/milestone2.test.mjs`），並已完成瀏覽器 iPad 橫向（1024×768／1180×820）與手機直立（390×844）互動驗證。
+* **自動化測試覆蓋**：Node 單元測試 12 / 12 通過（`tests/milestone1.test.mjs`、`tests/milestone2.test.mjs`），並已完成瀏覽器 iPad 橫向（1024×768／1180×820）與手機直立（390×844）互動驗證。
 
 | 日期 | Commit | 版本與里程碑進度摘要 |
 | :--- | :--- | :--- |
@@ -197,4 +197,6 @@
 | 2026-12-07 | `3e9bdc0` | **Milestone 2 完成**：實作 `FamilyDataStore`（Firestore + `familyId` 本機隔離雙後端）、`firestore.rules`、智慧注音拆解與破音字校正字典、手機響應式家長出題工作台與 4 位數 PIN 碼鎖。 |
 | 2026-12-07 | `f34a318` | **階段三防呆強化**：導入字元標準筆畫數門檻（≥75%）、4×4 空間散佈、第 1／2 遍 64×64 楷體描紅輪廓比對，以及注音符號筆畫與右側／頂部聲調區位置驗證。 |
 | 2026-12-08 | `f59fb23` | **階段三 0px 零跑位修正**：將動態驗證狀態移至左側資訊欄、鎖定 3 列固定 CSS Grid 高度與寬度並攔截外圍手掌 `touchmove` 捲動，升級 Service Worker 快取至 `dictation-pwa-v4`。 |
+| 2026-12-08 | `3e71e53` | **規格書同步**：更新 `docs/SPEC.md` 與 `README.md` 反映 Milestone 1–2 進度並同步至 Google Doc。 |
+| 2026-12-08 | `main` | **防洩題修正與字庫擴充**：移除會嵌入題目字之預設提示、新增作答階段 `maskPromptLeak()` 遮蔽保護與家長出題即時洩題提醒、補齊 `測` 等常用字音並修正 `計:ㄐㄧˋ` 筆誤，Service Worker 升版至 `dictation-pwa-v5`。 |
 

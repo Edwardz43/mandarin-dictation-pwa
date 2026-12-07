@@ -31,6 +31,7 @@ import {
   validateFamilyId
 } from './family-store.js';
 import { ParentView } from './parent-view.js';
+import { maskPromptLeak } from './vocab-parser.js';
 
 const CORRECTION_TIERS = [
   { tier: 1, title: '第 1 遍：深色描紅', desc: '透明度 22% 結構引導', opacity: '0.22', className: 'guide-tier-1' },
@@ -564,7 +565,7 @@ class DictationApp {
 
   _formatBlankSentence(sentence) {
     const escaped = escapeHtml(sentence || '');
-    return escaped.replace(/＿＿+/g, '<span class="blank-slot">＿＿</span>');
+    return escaped.replace(/＿+/g, '<span class="blank-slot">＿＿</span>');
   }
 
   render() {
@@ -656,6 +657,44 @@ class DictationApp {
       })
       .join('');
 
+    const isAnswerStage = this.state.stage === 'answer';
+    const rawDefinition = (vocab.definition || '').trim();
+    const rawSentence = (vocab.exampleSentence || '').trim();
+    const legacyAutoDef = `課本生詞「${vocab.word}」的聽寫練習。`;
+
+    const displayDefinition = isAnswerStage
+      ? rawDefinition === legacyAutoDef
+        ? ''
+        : maskPromptLeak(rawDefinition, vocab.word)
+      : rawDefinition;
+
+    const displaySentence = isAnswerStage
+      ? maskPromptLeak(rawSentence, vocab.word)
+      : rawSentence;
+
+    const hintsHtml = [
+      displayDefinition
+        ? `<div class="hint-card">
+            <p class="hint-label">詞語解釋</p>
+            <p class="hint-text">${this._formatBlankSentence(displayDefinition)}</p>
+          </div>`
+        : '',
+      displaySentence
+        ? `<div class="hint-card">
+            <p class="hint-label">造句提示</p>
+            <p class="hint-text">${this._formatBlankSentence(displaySentence)}</p>
+          </div>`
+        : '',
+      !displayDefinition && !displaySentence
+        ? `<div class="hint-card">
+            <p class="hint-label">聽音辨字</p>
+            <p class="hint-text">本題為純語音聽寫，請點擊上方喇叭按鈕聆聽發音後作答。</p>
+          </div>`
+        : ''
+    ]
+      .filter(Boolean)
+      .join('');
+
     this.promptPane.innerHTML = `
       <div class="prompt-meta">
         <span class="progress-pill">第 ${current} / ${total} 題</span>
@@ -675,15 +714,7 @@ class DictationApp {
         </div>
       </div>
 
-      <div class="hint-card">
-        <p class="hint-label">詞語解釋</p>
-        <p class="hint-text">${escapeHtml(vocab.definition || '')}</p>
-      </div>
-
-      <div class="hint-card">
-        <p class="hint-label">造句提示</p>
-        <p class="hint-text">${this._formatBlankSentence(vocab.exampleSentence)}</p>
-      </div>
+      ${hintsHtml}
 
       <div class="word-length-note">
         本題共 <strong>${vocab.chars.length}</strong> 個字，請同時寫出「國字」與「注音」

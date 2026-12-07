@@ -1447,6 +1447,15 @@ body.mode-parent {
   width: 100%;
 }
 
+.leak-warn-hint {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-amber);
+  background: var(--accent-amber-soft);
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+
 .parent-input,
 .parent-select,
 .parent-textarea {
