@@ -15,7 +15,7 @@
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
   <script type="module" src="./js/app.js"></script>
 </head>
-<body>
+<body class="mode-student">
   <div id="app-shell">
     <header id="top-bar">
       <div class="brand">
@@ -24,14 +24,22 @@
         <span class="brand-badge">三年級</span>
       </div>
       <div class="top-actions">
+        <button id="family-id-btn" type="button" class="family-pill-btn" title="設定或切換家庭專屬暗號（familyId）">
+          🏠 暗號：未設定
+        </button>
         <button id="pencil-mode-toggle" type="button" class="mode-toggle is-pen-only" aria-pressed="true" title="切換 Apple Pencil 防誤觸或滑鼠／觸控測試模式">
           ✏️ 僅限 Apple Pencil
         </button>
-        <button id="parent-mode-placeholder" type="button" class="parent-badge" disabled title="家長出題與成效儀表板將於 Milestone 2 啟用">
-          🔒 家長模式（M2）
+        <button id="parent-mode-btn" type="button" class="parent-mode-btn" title="輸入 4 位數家長鎖 PIN 碼進入出題後台">
+          🔒 家長模式
         </button>
       </div>
     </header>
+
+    <div id="sync-banner" class="sync-banner" role="status" hidden>
+      <span>🔄 偵測到家長已更新題庫</span>
+      <button id="btn-apply-sync" type="button" class="btn-sync-apply">立即載入新題目</button>
+    </div>
 
     <div id="portrait-banner" class="portrait-banner" role="status" hidden>
       📱 建議將 iPad 轉為<strong>橫向（Landscape）</strong>，以獲得最佳雙欄手寫體驗。
@@ -42,5 +50,9 @@
       <section id="writing-pane" aria-label="手寫作答與訂正區"></section>
     </main>
   </div>
+
+  <div id="parent-shell" hidden aria-label="家長出題與管理模式"></div>
+
+  <div id="modal-root" hidden></div>
 </body>
 </html>

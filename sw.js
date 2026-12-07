@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dictation-pwa-v1';
+const CACHE_NAME = 'dictation-pwa-v2';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -14,6 +14,11 @@ const APP_SHELL_ASSETS = [
   './js/zhuyin-render.js',
   './js/hanzi-stroke.js',
   './js/session-store.js',
+  './js/firebase-config.js',
+  './js/zhuyin-dict.js',
+  './js/vocab-parser.js',
+  './js/family-store.js',
+  './js/parent-view.js',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png'
@@ -47,8 +52,16 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cache-first for Hanzi Writer library and stroke data CDN
-  if (url.hostname === 'cdn.jsdelivr.net') {
+  // Skip Service Worker cache for live Firestore API traffic
+  if (
+    url.hostname.endsWith('googleapis.com') ||
+    url.hostname.endsWith('firebaseio.com')
+  ) {
+    return;
+  }
+
+  // Cache-first for Hanzi Writer library/stroke JSON and Firebase SDK modules
+  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'www.gstatic.com') {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 禁止列舉 /families 根集合，確保不同家庭無法互相探索 familyId
+    match /families/{familyId} {
+      allow list: if false;
+      allow get, write: if false;
+
+      function isValidFamilyId() {
+        return familyId.matches('^[a-z0-9][a-z0-9_-]{2,39}$');
+      }
+
+      // 題庫本體：families/{familyId}/vocabularies/{vocabId}
+      match /vocabularies/{vocabId} {
+        allow read: if isValidFamilyId();
+        allow create, update: if isValidFamilyId()
+          && request.resource.data.vocabId == vocabId
+          && request.resource.data.word is string
+          && request.resource.data.word.size() > 0
+          && request.resource.data.word.size() <= 20
+          && request.resource.data.chars is list
+          && request.resource.data.chars.size() > 0;
+        allow delete: if isValidFamilyId();
+      }
+
+      // 每日練習日誌：families/{familyId}/practice_logs/{logId}
+      match /practice_logs/{logId} {
+        allow read: if isValidFamilyId();
+        allow create, update: if isValidFamilyId()
+          && request.resource.data.logId == logId
+          && request.resource.data.totalWords is int
+          && request.resource.data.correctWords is int
+          && request.resource.data.items is list;
+        allow delete: if false;
+      }
+
+      // 家庭設定（PIN 碼、每輪題數等）：families/{familyId}/settings/{docId}
+      match /settings/{docId} {
+        allow read, write: if isValidFamilyId() && docId == 'profile';
+      }
+    }
+  }
+}

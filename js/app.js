@@ -12,6 +12,20 @@ import {
   buildPracticeLog,
   appendPracticeLog
 } from './session-store.js';
+import {
+  loadFirebaseConfig,
+  saveFirebaseConfig,
+  clearFirebaseConfig
+} from './firebase-config.js';
+import {
+  FamilyDataStore,
+  DEFAULT_PROFILE,
+  getSavedFamilyId,
+  setSavedFamilyId,
+  clearSavedFamilyId,
+  validateFamilyId
+} from './family-store.js';
+import { ParentView } from './parent-view.js';
 
 const CORRECTION_TIERS = [
   { tier: 1, title: '第 1 遍：深色描紅', desc: '透明度 22% 結構引導', opacity: '0.22', className: 'guide-tier-1' },
@@ -40,9 +54,16 @@ const ZHUYIN_GRID_SVG = `
 
 class DictationApp {
   constructor() {
+    this.appShell = document.getElementById('app-shell');
+    this.parentShell = document.getElementById('parent-shell');
+    this.modalRoot = document.getElementById('modal-root');
     this.promptPane = document.getElementById('prompt-pane');
     this.writingPane = document.getElementById('writing-pane');
     this.pencilToggleBtn = document.getElementById('pencil-mode-toggle');
+    this.familyIdBtn = document.getElementById('family-id-btn');
+    this.parentModeBtn = document.getElementById('parent-mode-btn');
+    this.syncBanner = document.getElementById('sync-banner');
+    this.applySyncBtn = document.getElementById('btn-apply-sync');
 
     this.speech = new SpeechEngine();
     this.strokePlayer = new HanziStrokePlayer();
@@ -52,15 +73,189 @@ class DictationApp {
     this.audioStatusText = '點擊上方按鈕聽取題目發音（支援正常／慢速）';
     this.audioStatusError = false;
 
-    this.state = this._loadOrCreateInitialState();
+    this.firebaseConfig = loadFirebaseConfig();
+    this.familyId = '';
+    this.familyStore = null;
+    this.familyProfile = { ...DEFAULT_PROFILE };
+    this.vocabPool = SAMPLE_VOCABULARIES;
+    this.unsubscribeVocab = null;
+    this.pendingSyncedVocabs = null;
+    this.mode = 'student';
+    this.state = null;
+
+    this.parentView = new ParentView({
+      containerEl: this.parentShell,
+      speech: this.speech,
+      getStore: () => this.familyStore,
+      getFamilyId: () => this.familyId,
+      getFirebaseConfig: () => this.firebaseConfig,
+      onFamilyIdChange: async (nextFamilyId) => {
+        await this._setActiveFamilyId(nextFamilyId);
+      },
+      onFirebaseConfigChange: async (nextCfg) => {
+        if (!nextCfg) {
+          clearFirebaseConfig();
+          this.firebaseConfig = loadFirebaseConfig();
+          await this._rebuildFamilyStore();
+          return { ok: true };
+        }
+        const saved = saveFirebaseConfig(nextCfg);
+        if (!saved.ok) return saved;
+        this.firebaseConfig = saved.config;
+        await this._rebuildFamilyStore();
+        return { ok: true };
+      },
+      onVocabUpdated: async () => {
+        await this._reloadFamilyPoolAndSyncRound(true);
+      },
+      onExitToStudent: () => {
+        this._switchMode('student');
+      }
+    });
+
     this._bindGlobalEvents();
     this._registerServiceWorker();
-    this.render();
+    this._init();
+  }
+
+  async _init() {
+    const params = new URLSearchParams(window.location.search);
+    const urlFamily = params.get('family');
+    if (urlFamily) {
+      const check = validateFamilyId(urlFamily);
+      if (check.valid) {
+        setSavedFamilyId(check.familyId);
+      }
+    }
+
+    this.familyId = getSavedFamilyId();
+    await this._rebuildFamilyStore();
+
+    const modeParam = params.get('mode');
+    const isMobilePortrait =
+      window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+    const initialMode =
+      modeParam === 'parent' || (modeParam !== 'student' && isMobilePortrait)
+        ? 'parent'
+        : 'student';
+
+    this._initOrRestoreSession();
+    await this._switchMode(initialMode);
+  }
+
+  async _rebuildFamilyStore() {
+    if (typeof this.unsubscribeVocab === 'function') {
+      this.unsubscribeVocab();
+      this.unsubscribeVocab = null;
+    }
+    this.pendingSyncedVocabs = null;
+    this._hideSyncBanner();
+
+    if (!this.familyId) {
+      this.familyStore = null;
+      this.familyProfile = { ...DEFAULT_PROFILE };
+      this.vocabPool = SAMPLE_VOCABULARIES;
+      this._updateFamilyIdButton();
+      return;
+    }
+
+    this.familyStore = new FamilyDataStore({
+      familyId: this.familyId,
+      firebaseConfig: this.firebaseConfig
+    });
+
+    const [vocabs, profile] = await Promise.all([
+      this.familyStore.listVocabularies(),
+      this.familyStore.getProfile()
+    ]);
+
+    // 嚴格隔離：設定 familyId 后僅讀取該家庭題庫，決不混入預設範例
+    this.vocabPool = vocabs;
+    this.familyProfile = profile;
+    this._updateFamilyIdButton();
+
+    this.unsubscribeVocab = await this.familyStore.subscribeVocabularies((nextVocabs) => {
+      this._handleIncomingSyncVocabs(nextVocabs);
+    });
+  }
+
+  async _setActiveFamilyId(nextFamilyId) {
+    if (!nextFamilyId) {
+      clearSavedFamilyId();
+      this.familyId = '';
+    } else {
+      setSavedFamilyId(nextFamilyId);
+      this.familyId = nextFamilyId;
+    }
+    clearSessionState();
+    await this._rebuildFamilyStore();
+    this._initOrRestoreSession();
+    if (this.mode === 'student') {
+      this.render();
+    }
+  }
+
+  async _reloadFamilyPoolAndSyncRound(forceResetIfIdle = false) {
+    if (!this.familyStore) {
+      this.vocabPool = SAMPLE_VOCABULARIES;
+      return;
+    }
+    const [vocabs, profile] = await Promise.all([
+      this.familyStore.listVocabularies(),
+      this.familyStore.getProfile()
+    ]);
+    this.vocabPool = vocabs;
+    this.familyProfile = profile;
+
+    if (forceResetIfIdle || this._isStudentSessionIdle()) {
+      this._resetRoundForCurrentPool(this.state?.penOnly ?? true);
+      if (this.mode === 'student') this.render();
+    }
+  }
+
+  _handleIncomingSyncVocabs(nextVocabs) {
+    this.vocabPool = Array.isArray(nextVocabs) ? nextVocabs : [];
+    if (this._isStudentSessionIdle()) {
+      this._resetRoundForCurrentPool(this.state?.penOnly ?? true);
+      this._hideSyncBanner();
+      if (this.mode === 'student') this.render();
+      return;
+    }
+    this.pendingSyncedVocabs = this.vocabPool;
+    if (this.mode === 'student' && this.syncBanner) {
+      this.syncBanner.hidden = false;
+    }
+  }
+
+  _hideSyncBanner() {
+    if (this.syncBanner) this.syncBanner.hidden = true;
+  }
+
+  _isStudentSessionIdle() {
+    if (!this.state) return true;
+    if (this.state.words.length === 0) return true;
+    const noStrokes =
+      !Array.isArray(this.state.stage1Strokes) ||
+      this.state.stage1Strokes.every(
+        (pair) => (!pair?.char?.length) && (!pair?.zhuyin?.length)
+      );
+    return (
+      this.state.stage === 'answer' &&
+      this.state.currentIndex === 0 &&
+      noStrokes
+    );
+  }
+
+  _resetRoundForCurrentPool(penOnly = true) {
+    this.state = this._createFreshState(1, penOnly);
+    this._persist();
   }
 
   _createFreshState(roundNumber = 1, penOnly = true) {
-    const words = selectRoundWords(SAMPLE_VOCABULARIES, 5, roundNumber);
+    const roundSize = Math.max(1, Math.min(10, Number(this.familyProfile?.wordsPerRound) || 5));
+    const words = selectRoundWords(this.vocabPool, roundSize, roundNumber);
     return {
+      familyId: this.familyId,
       roundNumber,
       words,
       currentIndex: 0,
@@ -78,21 +273,52 @@ class DictationApp {
     };
   }
 
-  _loadOrCreateInitialState() {
+  _initOrRestoreSession() {
     const saved = loadSessionState();
-    if (saved && Array.isArray(saved.words) && saved.words.length > 0) {
-      return {
+    const savedFamily = saved?.familyId || '';
+
+    // 僅當 familyId 相符且題庫非空時恢復暫存進度（確保切換 familyId 100% 隔離）
+    if (
+      saved &&
+      savedFamily === this.familyId &&
+      Array.isArray(saved.words) &&
+      saved.words.length > 0 &&
+      this.vocabPool.length > 0
+    ) {
+      this.state = {
         ...this._createFreshState(saved.roundNumber || 1, saved.penOnly ?? true),
         ...saved
       };
+      return;
     }
-    const fresh = this._createFreshState(1, true);
-    saveSessionState(fresh);
-    return fresh;
+
+    this.state = this._createFreshState(1, saved?.penOnly ?? true);
+    this._persist();
+  }
+
+  async _switchMode(nextMode) {
+    this.mode = nextMode === 'parent' ? 'parent' : 'student';
+    document.body.classList.toggle('mode-parent', this.mode === 'parent');
+    document.body.classList.toggle('mode-student', this.mode === 'student');
+
+    if (this.mode === 'parent') {
+      this._captureCurrentCanvasStrokes();
+      this._persist();
+      this._destroyCanvases();
+      this.appShell.hidden = true;
+      this.parentShell.hidden = false;
+      await this.parentView.render();
+    } else {
+      this.parentShell.hidden = true;
+      this.appShell.hidden = false;
+      await this._reloadFamilyPoolAndSyncRound(this._isStudentSessionIdle());
+      this.render();
+    }
   }
 
   _bindGlobalEvents() {
     this.pencilToggleBtn?.addEventListener('click', () => {
+      if (!this.state) return;
       this.state.penOnly = !this.state.penOnly;
       this._updatePencilToggleButton();
       for (const entry of this.activeCanvases) {
@@ -101,9 +327,29 @@ class DictationApp {
       this._persist();
     });
 
+    this.familyIdBtn?.addEventListener('click', () => {
+      this._openFamilyIdModal();
+    });
+
+    this.parentModeBtn?.addEventListener('click', () => {
+      this._openPinModal();
+    });
+
+    this.applySyncBtn?.addEventListener('click', () => {
+      if (Array.isArray(this.pendingSyncedVocabs)) {
+        this.vocabPool = this.pendingSyncedVocabs;
+        this.pendingSyncedVocabs = null;
+      }
+      this._hideSyncBanner();
+      this._resetRoundForCurrentPool(this.state?.penOnly ?? true);
+      this.render();
+    });
+
     const persistOnHide = () => {
-      this._captureCurrentCanvasStrokes();
-      this._persist();
+      if (this.mode === 'student') {
+        this._captureCurrentCanvasStrokes();
+        this._persist();
+      }
     };
     window.addEventListener('pagehide', persistOnHide);
     document.addEventListener('visibilitychange', () => {
@@ -111,6 +357,104 @@ class DictationApp {
         persistOnHide();
       }
     });
+  }
+
+  _openPinModal() {
+    const expectedPin = String(this.familyProfile?.pin || DEFAULT_PROFILE.pin);
+    this.modalRoot.hidden = false;
+    this.modalRoot.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+        <h2 id="pin-modal-title" class="modal-title">🔒 輸入家長鎖 PIN 碼</h2>
+        <p class="modal-desc">請輸入 4 位數家長鎖密碼以進入出題工作台（預設 PIN 碼為 <code>0000</code>）。</p>
+        <form id="pin-modal-form" class="parent-form">
+          <input id="pin-modal-input" type="password" inputmode="numeric" maxlength="4" class="parent-input pin-input" placeholder="••••" autocomplete="off" autofocus>
+          <p id="pin-modal-error" class="modal-error" hidden></p>
+          <div class="modal-actions">
+            <button id="pin-modal-cancel" type="button" class="btn-secondary">取消</button>
+            <button type="submit" class="btn-primary">解鎖進入</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const input = document.getElementById('pin-modal-input');
+    const errorEl = document.getElementById('pin-modal-error');
+    setTimeout(() => input?.focus(), 20);
+
+    document.getElementById('pin-modal-cancel')?.addEventListener('click', () => {
+      this._closeModal();
+    });
+
+    document.getElementById('pin-modal-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const entered = (input?.value || '').trim();
+      if (entered !== expectedPin) {
+        if (errorEl) {
+          errorEl.textContent = 'PIN 碼錯誤，請重新輸入。';
+          errorEl.hidden = false;
+        }
+        input?.select();
+        return;
+      }
+      this._closeModal();
+      await this._switchMode('parent');
+    });
+  }
+
+  _openFamilyIdModal() {
+    this.modalRoot.hidden = false;
+    this.modalRoot.innerHTML = `
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
+        <h2 id="family-modal-title" class="modal-title">🏠 家庭專屬暗號（Family ID）</h2>
+        <p class="modal-desc">輸入與家長手機相同的暗號（例如 <code>lin-family-2026</code>），即可自動同步最新生詞；不同暗號之間資料完全隔離。</p>
+        <form id="family-modal-form" class="parent-form">
+          <input id="family-modal-input" type="text" class="parent-input" value="${escapeHtml(this.familyId)}" placeholder="例如：lin-family-2026" autocomplete="off" autocapitalize="none">
+          <p id="family-modal-error" class="modal-error" hidden></p>
+          <div class="modal-actions">
+            ${
+              this.familyId
+                ? '<button id="family-modal-clear" type="button" class="btn-secondary">改用範例題庫</button>'
+                : ''
+            }
+            <button id="family-modal-cancel" type="button" class="btn-secondary">取消</button>
+            <button type="submit" class="btn-primary">套用並同步</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    const input = document.getElementById('family-modal-input');
+    const errorEl = document.getElementById('family-modal-error');
+    setTimeout(() => input?.focus(), 20);
+
+    document.getElementById('family-modal-cancel')?.addEventListener('click', () => {
+      this._closeModal();
+    });
+
+    document.getElementById('family-modal-clear')?.addEventListener('click', async () => {
+      this._closeModal();
+      await this._setActiveFamilyId('');
+    });
+
+    document.getElementById('family-modal-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = input?.value || '';
+      const check = validateFamilyId(raw);
+      if (!check.valid) {
+        if (errorEl) {
+          errorEl.textContent = check.error;
+          errorEl.hidden = false;
+        }
+        return;
+      }
+      this._closeModal();
+      await this._setActiveFamilyId(check.familyId);
+    });
+  }
+
+  _closeModal() {
+    this.modalRoot.hidden = true;
+    this.modalRoot.innerHTML = '';
   }
 
   _registerServiceWorker() {
@@ -122,11 +466,24 @@ class DictationApp {
   }
 
   _persist() {
-    saveSessionState(this.state);
+    if (this.state) {
+      saveSessionState(this.state);
+    }
+  }
+
+  _updateFamilyIdButton() {
+    if (!this.familyIdBtn) return;
+    if (this.familyId) {
+      this.familyIdBtn.classList.add('is-active');
+      this.familyIdBtn.textContent = `🏠 暗號：${this.familyId}`;
+    } else {
+      this.familyIdBtn.classList.remove('is-active');
+      this.familyIdBtn.textContent = '🏠 暗號：未設定';
+    }
   }
 
   _updatePencilToggleButton() {
-    if (!this.pencilToggleBtn) return;
+    if (!this.pencilToggleBtn || !this.state) return;
     const isPenOnly = Boolean(this.state.penOnly);
     this.pencilToggleBtn.classList.toggle('is-pen-only', isPenOnly);
     this.pencilToggleBtn.setAttribute('aria-pressed', String(isPenOnly));
@@ -145,6 +502,7 @@ class DictationApp {
   }
 
   _captureCurrentCanvasStrokes() {
+    if (!this.state || this.state.stage === 'summary') return;
     if (this.state.stage === 'answer') {
       const vocab = this._currentVocab();
       if (!vocab) return;
@@ -170,7 +528,7 @@ class DictationApp {
   }
 
   _currentVocab() {
-    return this.state.words[this.state.currentIndex] || null;
+    return this.state?.words?.[this.state.currentIndex] || null;
   }
 
   _ensureErrorMarksForCurrentWord(vocab) {
@@ -192,7 +550,15 @@ class DictationApp {
 
   render() {
     this._destroyCanvases();
+    this._updateFamilyIdButton();
     this._updatePencilToggleButton();
+
+    if (!this.state) return;
+
+    if (this.familyId && this.vocabPool.length === 0) {
+      this._renderEmptyFamilyState();
+      return;
+    }
 
     if (this.state.stage === 'summary') {
       this._renderSummaryLeftPane();
@@ -204,18 +570,55 @@ class DictationApp {
     if (!vocab) {
       this.state = this._createFreshState(1, this.state.penOnly);
       this._persist();
-      return this.render();
+      if (!this._currentVocab()) {
+        this._renderEmptyFamilyState();
+        return;
+      }
     }
 
-    this._renderPromptPane(vocab);
+    const activeVocab = this._currentVocab();
+    this._renderPromptPane(activeVocab);
 
     if (this.state.stage === 'answer') {
-      this._renderStage1Answer(vocab);
+      this._renderStage1Answer(activeVocab);
     } else if (this.state.stage === 'check') {
-      this._renderStage2Check(vocab);
+      this._renderStage2Check(activeVocab);
     } else if (this.state.stage === 'correct') {
-      this._renderStage3Correction(vocab);
+      this._renderStage3Correction(activeVocab);
     }
+  }
+
+  _renderEmptyFamilyState() {
+    this.promptPane.innerHTML = `
+      <div class="prompt-meta">
+        <span class="progress-pill">家庭同步就緒</span>
+        <span class="source-tag">${escapeHtml(this.familyId)}</span>
+      </div>
+      <div class="hint-card">
+        <p class="hint-label">等待題庫發布</p>
+        <p class="hint-text">目前家庭暗號「<strong>${escapeHtml(this.familyId)}</strong>」底下尚未有任何生詞，已嚴格隔離其他家庭的資料。</p>
+      </div>
+    `;
+
+    this.writingPane.innerHTML = `
+      <div class="empty-family-card">
+        <h2 class="empty-family-title">尚未收到「${escapeHtml(this.familyId)}」的題庫</h2>
+        <p class="empty-family-desc">
+          請家長使用手機（或點擊下方進入家長模式）輸入本週課本生詞並按「儲存並發布」，系統就會立即自動同步至此畫面。
+        </p>
+        <div class="empty-family-actions">
+          <button id="empty-switch-family" type="button" class="btn-secondary">🏠 切換其他暗號</button>
+          <button id="empty-open-parent" type="button" class="btn-primary">🔒 進入家長模式出題</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('empty-switch-family')?.addEventListener('click', () => {
+      this._openFamilyIdModal();
+    });
+    document.getElementById('empty-open-parent')?.addEventListener('click', () => {
+      this._openPinModal();
+    });
   }
 
   _renderPromptPane(vocab) {
@@ -350,7 +753,6 @@ class DictationApp {
       </div>
     `;
 
-    // Mount HandwritingCanvas instances and restore strokes
     vocab.chars.forEach((_, idx) => {
       const charCanvas = this.writingPane.querySelector(
         `canvas[data-kind="char"][data-char-index="${idx}"]`
@@ -483,7 +885,6 @@ class DictationApp {
       </div>
     `;
 
-    // Render read-only student handwriting preview
     vocab.chars.forEach((_, idx) => {
       const charCanvas = this.writingPane.querySelector(
         `canvas[data-kind="char"][data-char-index="${idx}"]`
@@ -686,7 +1087,6 @@ class DictationApp {
       </div>
     `;
 
-    // Mount Hanzi Writer stroke player
     const strokeContainer = document.getElementById('stroke-demo-container');
     this.strokePlayer.mount(strokeContainer, target.char, { size: 176 });
 
@@ -769,11 +1169,9 @@ class DictationApp {
       });
     });
 
-    // Run initial validation (must keep complete button disabled initially!)
     updateCorrectionValidation();
 
     document.getElementById('complete-correction-btn')?.addEventListener('click', () => {
-      // Double-check validation before proceeding
       const check = validateCorrectionCanvases(
         this.correctionCanvasEntries.map((entry) => ({
           kind: entry.kind,
@@ -840,6 +1238,9 @@ class DictationApp {
         items: this.state.roundResults
       });
       appendPracticeLog(log);
+      if (this.familyStore) {
+        this.familyStore.appendPracticeLog(log).catch(() => {});
+      }
       this.state.lastSummaryLog = log;
       this.state.logSaved = true;
     }
@@ -868,7 +1269,11 @@ class DictationApp {
         </p>
       </div>
       <div class="word-length-note">
-        本輪作答紀錄已儲存於本機（將於 Milestone 2 同步至家長端 Dashboard）。
+        ${
+          this.familyId
+            ? `已同步儲存至家庭暗號「${escapeHtml(this.familyId)}」的練習日誌。`
+            : '本輪作答紀錄已儲存於本機（設定家庭暗號即可雲端同步）。'
+        }
       </div>
     `;
   }
