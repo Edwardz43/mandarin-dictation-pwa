@@ -1,0 +1,32 @@
+{
+  "name": "國語聽寫練功坊",
+  "short_name": "國語聽寫",
+  "description": "專為國小三年級學童與家長設計的 iPad 橫向手寫國語聽寫練習 PWA",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#FBF7F0",
+  "theme_color": "#1F7A6E",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

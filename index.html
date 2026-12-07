@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="國語聽寫">
+  <meta name="theme-color" content="#1F7A6E">
+  <title>國語聽寫練功坊</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js" defer></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <div id="app-shell">
+    <header id="top-bar">
+      <div class="brand">
+        <img class="brand-icon" src="./assets/icons/icon.svg" alt="" width="28" height="28">
+        <span class="brand-title">國語聽寫練功坊</span>
+        <span class="brand-badge">三年級</span>
+      </div>
+      <div class="top-actions">
+        <button id="pencil-mode-toggle" type="button" class="mode-toggle is-pen-only" aria-pressed="true" title="切換 Apple Pencil 防誤觸或滑鼠／觸控測試模式">
+          ✏️ 僅限 Apple Pencil
+        </button>
+        <button id="parent-mode-placeholder" type="button" class="parent-badge" disabled title="家長出題與成效儀表板將於 Milestone 2 啟用">
+          🔒 家長模式（M2）
+        </button>
+      </div>
+    </header>
+
+    <div id="portrait-banner" class="portrait-banner" role="status" hidden>
+      📱 建議將 iPad 轉為<strong>橫向（Landscape）</strong>，以獲得最佳雙欄手寫體驗。
+    </div>
+
+    <main id="workspace">
+      <aside id="prompt-pane" aria-label="出題與提示區"></aside>
+      <section id="writing-pane" aria-label="手寫作答與訂正區"></section>
+    </main>
+  </div>
+</body>
+</html>
