@@ -362,6 +362,20 @@ class DictationApp {
         persistOnHide();
       }
     });
+
+    // 在手寫作答與訂正階段阻止手掌於畫布外圍拖動造成捲動跑位
+    this.writingPane?.addEventListener(
+      'touchmove',
+      (event) => {
+        if (
+          this.mode === 'student' &&
+          (this.state?.stage === 'answer' || this.state?.stage === 'correct')
+        ) {
+          event.preventDefault();
+        }
+      },
+      { passive: false }
+    );
   }
 
   _openPinModal() {
@@ -1016,12 +1030,24 @@ class DictationApp {
       return `
         <div class="tier-row" data-tier="${tierInfo.tier}">
           <div class="tier-info">
-            <span class="tier-title">${escapeHtml(tierInfo.title)}</span>
-            <span class="tier-desc">${escapeHtml(tierInfo.desc)}</span>
+            <div class="tier-head">
+              <span class="tier-title">${escapeHtml(tierInfo.title)}</span>
+              <span class="tier-desc">${escapeHtml(tierInfo.desc)}</span>
+            </div>
+            <div class="tier-status-list">
+              <div class="tier-status-row">
+                <span class="tier-status-kind">國字</span>
+                <span class="status-chip" data-status-for="${tierIdx}-char">○ 待書寫</span>
+              </div>
+              <div class="tier-status-row">
+                <span class="tier-status-kind">注音</span>
+                <span class="status-chip" data-status-for="${tierIdx}-zhuyin">○ 待書寫</span>
+              </div>
+            </div>
           </div>
           <div class="tier-boxes">
             <div class="tier-box-item">
-              <div class="writing-surface stage3-char-surface">
+              <div class="writing-surface stage3-char-surface" data-surface-for="${tierIdx}-char">
                 <div class="grid-overlay">${TIANZIGE_SVG}</div>
                 <div class="guide-layer ${tierInfo.className}" data-guide-opacity="${tierInfo.opacity}" aria-hidden="true">
                   ${charGuideHtml}
@@ -1029,13 +1055,12 @@ class DictationApp {
                 <canvas data-stage="3" data-tier="${tierIdx}" data-kind="char" aria-label="${escapeHtml(tierInfo.title)} 國字格"></canvas>
               </div>
               <div class="tier-box-meta">
-                <span class="status-chip" data-status-for="${tierIdx}-char">○ 待書寫</span>
-                <button type="button" class="btn-mini-clear" data-clear-box="${tierIdx}-char">清除</button>
+                <button type="button" class="btn-mini-clear" data-clear-box="${tierIdx}-char">清除國字</button>
               </div>
             </div>
 
             <div class="tier-box-item">
-              <div class="writing-surface stage3-zhuyin-surface">
+              <div class="writing-surface stage3-zhuyin-surface" data-surface-for="${tierIdx}-zhuyin">
                 <div class="grid-overlay">${ZHUYIN_GRID_SVG}</div>
                 <div class="guide-layer ${tierInfo.className} guide-zhuyin-wrap" data-guide-opacity="${tierInfo.opacity}" aria-hidden="true">
                   ${zyGuideHtml}
@@ -1043,8 +1068,7 @@ class DictationApp {
                 <canvas data-stage="3" data-tier="${tierIdx}" data-kind="zhuyin" aria-label="${escapeHtml(tierInfo.title)} 注音格"></canvas>
               </div>
               <div class="tier-box-meta">
-                <span class="status-chip" data-status-for="${tierIdx}-zhuyin">○ 待書寫</span>
-                <button type="button" class="btn-mini-clear" data-clear-box="${tierIdx}-zhuyin">清除</button>
+                <button type="button" class="btn-mini-clear" data-clear-box="${tierIdx}-zhuyin">清除注音</button>
               </div>
             </div>
           </div>
@@ -1118,9 +1142,9 @@ class DictationApp {
       if (!badge) return;
       const req = getBoxRequirements(0, 'char');
       if (currentCharData?.strokes?.length) {
-        badge.textContent = `標準筆順：共 ${currentCharData.strokes.length} 畫（每格需 ${req.minStrokes} 筆以上）`;
+        badge.textContent = `共 ${currentCharData.strokes.length} 畫｜每格 ≥ ${req.minStrokes} 筆`;
       } else {
-        badge.textContent = `每格至少須完整書寫 ${req.minStrokes} 筆以上`;
+        badge.textContent = `每格至少 ${req.minStrokes} 筆`;
       }
     };
 
@@ -1154,9 +1178,9 @@ class DictationApp {
       this.correctionCanvasEntries.forEach((entry, i) => {
         const evalItem = validation.evaluations[i] || { valid: false, reason: '待書寫' };
         const hasStrokes = entry.instance.strokes.length > 0;
-        const chip = this.writingPane.querySelector(
-          `[data-status-for="${entry.tier}-${entry.kind}"]`
-        );
+        const key = `${entry.tier}-${entry.kind}`;
+        const chip = this.writingPane.querySelector(`[data-status-for="${key}"]`);
+        const surface = this.writingPane.querySelector(`[data-surface-for="${key}"]`);
         if (chip) {
           chip.textContent = evalItem.valid
             ? '✓ 已達標'
@@ -1166,14 +1190,18 @@ class DictationApp {
           chip.classList.toggle('is-valid', evalItem.valid);
           chip.classList.toggle('is-warn', !evalItem.valid && hasStrokes);
         }
+        if (surface) {
+          surface.classList.toggle('is-valid', evalItem.valid);
+          surface.classList.toggle('is-warn', !evalItem.valid && hasStrokes);
+        }
       });
 
       const statusEl = document.getElementById('correction-validation-status');
       const completeBtn = document.getElementById('complete-correction-btn');
       if (statusEl) {
         statusEl.textContent = validation.allValid
-          ? '🎉 全部 6 格皆已確實書寫完成！'
-          : `已完成 ${validation.validCount} / ${validation.totalCount} 格確實訂正（須符合筆畫數與字形完整度）`;
+          ? '🎉 全部 6 格已完成訂正！'
+          : `已完成 ${validation.validCount} / ${validation.totalCount} 格`;
         statusEl.classList.toggle('is-ready', validation.allValid);
       }
       if (completeBtn) {
