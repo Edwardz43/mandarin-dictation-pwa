@@ -26,7 +26,7 @@
 ## 開發里程碑（Roadmap）
 
 1. ✅ **Milestone 1**：iPad 核心手寫與雙欄聽寫介面（已完成，含階段三嚴格校驗與零跑位鎖定；對應 AC-01 ~ AC-04）
-2. ✅ **Milestone 2**：Firebase 雲端同步與家長出題後台（已完成本機隔離與 Firestore SDK／安全規則串接，待填入專案設定實測跨機同步；對應 AC-05）
+2. ✅ **Milestone 2**：Firebase 雲端同步與家長出題後台（已完成並通過手機 ↔ iPad 跨機雲端同步實測：`mandarin-dictation-tw-2026` / `asia-east1`；對應 AC-05）
 3. ⬜ **Milestone 3**：學習數據留存與家長 Dashboard（待開發；對應 AC-06）
 
 ## 線上部署與設定文件

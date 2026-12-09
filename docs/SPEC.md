@@ -23,7 +23,7 @@
 * **前端框架**：Vanilla JS (ES6+)、HTML5 Canvas API、CSS Grid/Flexbox。採取零外部建置工具依賴（No-build）、無打包流程之純靜態檔案架構，全站託管於 GitHub Pages。  
 * **筆順與字型引擎**：Hanzi Writer v3.5+ 繁體中文向量筆順庫，搭配 iPadOS 系統原生標楷體（BiauKai / DFKai-SB）作底層渲染。  
 * **語音引擎**：原生 Web Speech API（`window.speechSynthesis`），語系鎖定 `zh-TW`（台灣國語語音包），並支援 `ttsOverride` 替代字功能以精準修正破音字。  
-* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），採雙後端架構——填入 `firebaseConfig` 後即時連線 Firestore 雲端同步；未設定時自動切換為 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v5`）處理靜態資產快取與離線運行能力。  
+* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），已正式佈建專案 `mandarin-dictation-tw-2026`（台灣 `asia-east1` 地區 Standard Native Firestore，並部署 `firestore.rules` 與 `firestore.indexes.json`）；採雙後端架構——已寫入專案 Web App `firebaseConfig` 預設連線 Firestore 即時同步，未設定環境或斷網時仍可自動退回 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v6`）處理靜態資產快取與離線運行能力。  
 * **家庭專屬暗號隔離（Family ID）**：免除繁瑣帳號密碼註冊程序。各家庭透過自訂暗號（例如：`lin-family-2026`）自動劃分 Firestore 獨立子路徑。程式庫公開於 GitHub Public Repo，個人學習資料則受路徑結構與安全規則隔離保護。
 
 ### **2.2 家長端功能規格（手機直立響應式模式）**
@@ -176,7 +176,7 @@
 | 階段 | 里程碑名稱 | 核心交付物與目標 | 驗收對應項目 | 目前狀態 |
 | :---- | :---- | :---- | :---- | :---- |
 | **Milestone 1** | **iPad 核心手寫與雙欄聽寫介面** | 完成 iPad 橫向雙欄佈局、防誤觸田字格＋直式注音格畫布、Web Speech 語音引擎、Hanzi Writer 筆順動畫、教育部辭典外連與三階段罰寫防呆。 | 通過 **AC-01 \~ AC-04** | ✅ 已完成（含階段三字元級嚴格校驗與 0px 防跑位優化） |
-| **Milestone 2** | **Firebase 雲端同步與家長出題後台** | 建立 Firebase Firestore 資料庫與 `familyId` 隔離機制；實作手機響應式家長出題工作台（含課次標籤、注音自動拆解與破音字微調）。 | 通過 **AC-05** | ✅ 已完成（本機隔離與 Firestore SDK／規則就緒，待綁定真實 Firebase 專案實測跨機同步） |
+| **Milestone 2** | **Firebase 雲端同步與家長出題後台** | 建立 Firebase Firestore 資料庫與 `familyId` 隔離機制；實作手機響應式家長出題工作台（含課次標籤、注音自動拆解與破音字微調）。 | 通過 **AC-05** | ✅ 已完成並通過手機 ↔ iPad 真實 Firebase 跨機同步實測（AC-05） |
 | **Milestone 3** | **學習數據留存與家長 Dashboard** | 串接 `practice_logs` 每日練習快照與間隔重複抽題演算法；完成家長端 Dashboard（連續天數熱力圖、單元熟練度、高頻錯字榜、錯誤類型分析）並發布至 GitHub Pages。 | 通過 **AC-06** | ⬜ 待開發 |
 
 ## **六、專案簽核與驗收備忘**
@@ -198,5 +198,6 @@
 | 2026-12-07 | `f34a318` | **階段三防呆強化**：導入字元標準筆畫數門檻（≥75%）、4×4 空間散佈、第 1／2 遍 64×64 楷體描紅輪廓比對，以及注音符號筆畫與右側／頂部聲調區位置驗證。 |
 | 2026-12-08 | `f59fb23` | **階段三 0px 零跑位修正**：將動態驗證狀態移至左側資訊欄、鎖定 3 列固定 CSS Grid 高度與寬度並攔截外圍手掌 `touchmove` 捲動，升級 Service Worker 快取至 `dictation-pwa-v4`。 |
 | 2026-12-08 | `3e71e53` | **規格書同步**：更新 `docs/SPEC.md` 與 `README.md` 反映 Milestone 1–2 進度並同步至 Google Doc。 |
-| 2026-12-08 | `main` | **防洩題修正與字庫擴充**：移除會嵌入題目字之預設提示、新增作答階段 `maskPromptLeak()` 遮蔽保護與家長出題即時洩題提醒、補齊 `測` 等常用字音並修正 `計:ㄐㄧˋ` 筆誤，Service Worker 升版至 `dictation-pwa-v5`。 |
+| 2026-12-08 | `bda1e0e` | **防洩題修正與字庫擴充**：移除會嵌入題目字之預設提示、新增作答階段 `maskPromptLeak()` 遮蔽保護與家長出題即時洩題提醒、補齊 `測` 等常用字音並修正 `計:ㄐㄧˋ` 筆誤，Service Worker 升版至 `dictation-pwa-v5`。 |
+| 2026-12-09 | `94a67c0` | **Firebase 雲端同步正式上線並實測通過**：建立 `mandarin-dictation-tw-2026` 專案與台灣（`asia-east1`）Firestore 資料庫、部署 `firestore.rules`、寫入 Web App `firebaseConfig` 並升級快取至 `dictation-pwa-v6`，已於手機與 iPad 實機驗證跨裝置即時同步通過（AC-05）。 |
 
