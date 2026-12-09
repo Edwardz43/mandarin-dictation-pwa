@@ -23,7 +23,7 @@
 * **前端框架**：Vanilla JS (ES6+)、HTML5 Canvas API、CSS Grid/Flexbox。採取零外部建置工具依賴（No-build）、無打包流程之純靜態檔案架構，全站託管於 GitHub Pages。  
 * **筆順與字型引擎**：Hanzi Writer v3.5+ 繁體中文向量筆順庫，搭配 iPadOS 系統原生標楷體（BiauKai / DFKai-SB）作底層渲染。  
 * **語音引擎**：原生 Web Speech API（`window.speechSynthesis`），語系鎖定 `zh-TW`（台灣國語語音包），並支援 `ttsOverride` 替代字功能以精準修正破音字。  
-* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），已正式佈建專案 `mandarin-dictation-tw-2026`（台灣 `asia-east1` 地區 Standard Native Firestore，並部署 `firestore.rules` 與 `firestore.indexes.json`）；採雙後端架構——已寫入專案 Web App `firebaseConfig` 預設連線 Firestore 即時同步，未設定環境或斷網時仍可自動退回 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v6`）處理靜態資產快取與離線運行能力。  
+* **雲端資料庫與離線支援**：Firebase Firestore（Spark 免費方案，免信用卡綁定），建議建置於台灣 `asia-east1` 地區 Standard Native Firestore 並部署 `firestore.rules` 與 `firestore.indexes.json`；採雙後端架構——公開倉庫預設保持 `DEFAULT_FIREBASE_CONFIG` 為空，由各裝置透過家長端「家庭與雲端設定」寫入本機 `localStorage` 後即時連線 Firestore 同步，未設定環境或斷網時自動退回 `familyId` 命名空間本機隔離模式（詳見 [FIREBASE_SETUP.md](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/docs/FIREBASE_SETUP.md) 與 [firestore.rules](https://github.com/Edwardz43/mandarin-dictation-pwa/blob/main/firestore.rules)）。並由 PWA Service Worker（`dictation-pwa-v7`）處理靜態資產快取與離線運行能力。  
 * **家庭專屬暗號隔離（Family ID）**：免除繁瑣帳號密碼註冊程序。各家庭透過自訂暗號（例如：`lin-family-2026`）自動劃分 Firestore 獨立子路徑。程式庫公開於 GitHub Public Repo，個人學習資料則受路徑結構與安全規則隔離保護。
 
 ### **2.2 家長端功能規格（手機直立響應式模式）**
@@ -199,5 +199,6 @@
 | 2026-12-08 | `f59fb23` | **階段三 0px 零跑位修正**：將動態驗證狀態移至左側資訊欄、鎖定 3 列固定 CSS Grid 高度與寬度並攔截外圍手掌 `touchmove` 捲動，升級 Service Worker 快取至 `dictation-pwa-v4`。 |
 | 2026-12-08 | `3e71e53` | **規格書同步**：更新 `docs/SPEC.md` 與 `README.md` 反映 Milestone 1–2 進度並同步至 Google Doc。 |
 | 2026-12-08 | `bda1e0e` | **防洩題修正與字庫擴充**：移除會嵌入題目字之預設提示、新增作答階段 `maskPromptLeak()` 遮蔽保護與家長出題即時洩題提醒、補齊 `測` 等常用字音並修正 `計:ㄐㄧˋ` 筆誤，Service Worker 升版至 `dictation-pwa-v5`。 |
-| 2026-12-09 | `94a67c0` | **Firebase 雲端同步正式上線並實測通過**：建立 `mandarin-dictation-tw-2026` 專案與台灣（`asia-east1`）Firestore 資料庫、部署 `firestore.rules`、寫入 Web App `firebaseConfig` 並升級快取至 `dictation-pwa-v6`，已於手機與 iPad 實機驗證跨裝置即時同步通過（AC-05）。 |
+| 2026-12-09 | `94a67c0` | **Firebase 雲端同步正式上線並實測通過**：建立台灣（`asia-east1`）Firestore 專案、部署 `firestore.rules`、寫入 Web App `firebaseConfig` 並升級快取至 `dictation-pwa-v6`，已於手機與 iPad 實機驗證跨裝置即時同步通過（AC-05）。 |
+| 2026-12-10 | `main` | **公開倉庫安全性清理**：移除預設 `DEFAULT_FIREBASE_CONFIG` 與 `.firebaserc`（改由各裝置本機 `localStorage` 填入自建 Firebase 設定）、更新設定文件並升級 Service Worker 快取至 `dictation-pwa-v7`。 |
 

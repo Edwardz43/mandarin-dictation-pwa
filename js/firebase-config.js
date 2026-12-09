@@ -1,19 +1,19 @@
 /**
  * Firebase Web App 設定管理模組（Spark 免費方案，無打包純靜態部署相容）
  * 支援兩種設定方式：
- * 1. 直接填入下方 DEFAULT_FIREBASE_CONFIG（適合全家人統一 GitHub Pages 部署）
- * 2. 透過家長端「家庭與雲端設定」貼上 Firebase JSON 並儲存至本機 localStorage
+ * 1. 【推薦／公開 Repo 預設】保持 DEFAULT_FIREBASE_CONFIG 為空，透過家長端「家庭與雲端設定」貼上 Firebase JSON 並儲存至各裝置 localStorage
+ * 2. 直接填入下方 DEFAULT_FIREBASE_CONFIG（僅建議於已啟用嚴格 Firestore Rules／Auth 阻擋未授權存取時使用，避免直接推送至公開 repo）
  */
 
 export const FIREBASE_CONFIG_STORAGE_KEY = 'mandarin_dictation_firebase_config_v1';
 
 export const DEFAULT_FIREBASE_CONFIG = Object.freeze({
-  apiKey: 'AIzaSyB5gIdrGYACFG6hNMPKdhEdDJ4VrcxXGR8',
-  authDomain: 'mandarin-dictation-tw-2026.firebaseapp.com',
-  projectId: 'mandarin-dictation-tw-2026',
-  storageBucket: 'mandarin-dictation-tw-2026.firebasestorage.app',
-  messagingSenderId: '1022343375163',
-  appId: '1:1022343375163:web:cb6db14724f79fc7286f1e'
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: ''
 });
 
 /**

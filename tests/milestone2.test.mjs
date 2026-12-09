@@ -198,15 +198,15 @@ test('family-store validates familyId and enforces strict AC-05 data isolation',
   assert.equal((await otherFamilyStore.listPracticeLogs()).length, 0);
 });
 
-test('firebase-config detects live default config and persists overrides', () => {
+test('firebase-config detects unconfigured default state and persists overrides', () => {
   assert.equal(isFirebaseConfigured({ apiKey: '', projectId: '' }), false);
-  assert.equal(isFirebaseConfigured(DEFAULT_FIREBASE_CONFIG), true);
-  assert.equal(DEFAULT_FIREBASE_CONFIG.projectId, 'mandarin-dictation-tw-2026');
+  assert.equal(isFirebaseConfigured(DEFAULT_FIREBASE_CONFIG), false);
+  assert.equal(DEFAULT_FIREBASE_CONFIG.projectId, '');
 
   const storage = createMemoryStorage();
   const initial = loadFirebaseConfig(storage);
-  assert.equal(isFirebaseConfigured(initial), true);
-  assert.equal(initial.projectId, 'mandarin-dictation-tw-2026');
+  assert.equal(isFirebaseConfigured(initial), false);
+  assert.equal(initial.projectId, '');
 
   const badSave = saveFirebaseConfig({ apiKey: '', projectId: '' }, storage);
   assert.equal(badSave.ok, false);
@@ -227,5 +227,7 @@ test('firebase-config detects live default config and persists overrides', () =>
   assert.equal(loaded.projectId, 'demo-mandarin-pwa');
 
   clearFirebaseConfig(storage);
-  assert.equal(loadFirebaseConfig(storage).projectId, 'mandarin-dictation-tw-2026');
+  const afterClear = loadFirebaseConfig(storage);
+  assert.equal(isFirebaseConfigured(afterClear), false);
+  assert.equal(afterClear.projectId, '');
 });

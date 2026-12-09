@@ -17,6 +17,7 @@
 !.env.example
 
 # Firebase local cache & logs
+.firebaserc
 .firebase/
 firebase-debug.log*
 firestore-debug.log*
