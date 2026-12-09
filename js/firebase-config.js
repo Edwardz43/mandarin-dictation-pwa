@@ -8,12 +8,12 @@
 export const FIREBASE_CONFIG_STORAGE_KEY = 'mandarin_dictation_firebase_config_v1';
 
 export const DEFAULT_FIREBASE_CONFIG = Object.freeze({
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: ''
+  apiKey: 'AIzaSyB5gIdrGYACFG6hNMPKdhEdDJ4VrcxXGR8',
+  authDomain: 'mandarin-dictation-tw-2026.firebaseapp.com',
+  projectId: 'mandarin-dictation-tw-2026',
+  storageBucket: 'mandarin-dictation-tw-2026.firebasestorage.app',
+  messagingSenderId: '1022343375163',
+  appId: '1:1022343375163:web:cb6db14724f79fc7286f1e'
 });
 
 /**
